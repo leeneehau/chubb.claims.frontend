@@ -1,1 +1,9 @@
-/dist
+# Node.js dependencies
+node_modules/
+
+# Angular cache
+.angular/
+
+# Build output
+dist/
+build/
