@@ -1,0 +1,223 @@
+@if (!user()) {
+  <main class="login-shell">
+    <section class="login-card">
+      
+      <h1>Login</h1>
+
+      @if (error()) { <div class="alert error">{{ error() }}</div> }
+      <form [formGroup]="loginForm" (ngSubmit)="login()" class="form-stack">
+        <label>Email address<input type="email" formControlName="email" autocomplete="username"></label>
+        <label>Password<input type="password" formControlName="password" autocomplete="current-password"></label>
+        <button class="button primary full" type="submit" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
+      </form>
+      <div class="demo-access">
+        <p class="eyebrow">DEMO ACCESS</p>
+        <div class="demo-buttons">
+          <button type="button" class="button subtle" (click)="loginAs('claimant')">Claimant</button>
+          <button type="button" class="button subtle" (click)="loginAs('officer')">Claims officer</button>
+          <button type="button" class="button subtle" (click)="loginAs('manager')">Manager</button>
+        </div>
+        <p class="tiny muted">Demo password: <strong>Passw0rd!</strong></p>
+      </div>
+    </section>
+  </main>
+} @else {
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark small">C</div>
+        <div><strong>Chubb Claims</strong><span>APAC · Claims Services</span></div>
+      </div>
+      <div class="account-area">
+        <div class="account-copy"><strong>{{ user()?.fullName }}</strong><span>{{ user()?.role === 'Claimant' ? 'Policyholder' : user()?.role }}</span></div>
+        <button class="button outline small-button" type="button" (click)="logout()">Sign out</button>
+      </div>
+    </header>
+
+    <main class="page-wrap">
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">{{ isStaff() ? 'CLAIMS OPERATIONS' : 'CUSTOMER PORTAL' }}</p>
+          <h1>{{ isStaff() ? 'Claims workspace' : 'Your claims' }}</h1>
+          <p class="muted">{{ isStaff() ? 'Review incoming work, manage assessments and monitor exposure.' : 'Report an incident and follow every step of your claim.' }}</p>
+        </div>
+        @if (!isStaff()) {
+          <button class="button primary" (click)="showClaimForm.set(true)">＋ Submit a claim</button>
+        } @else {
+          <button class="button outline" (click)="refresh()">↻ Refresh data</button>
+        }
+      </div>
+
+      @if (error()) { <div class="alert error">{{ error() }}</div> }
+      @if (success()) { <div class="alert success">{{ success() }}</div> }
+
+      @if (isStaff() && summary(); as s) {
+        <section class="metric-grid">
+          <article class="metric"><span>Total claims</span><strong>{{ s.totalClaims }}</strong><small>All markets</small></article>
+          <article class="metric"><span>Awaiting review</span><strong>{{ s.submitted + s.assigned }}</strong><small>{{ s.submitted }} newly submitted</small></article>
+          <article class="metric"><span>Outstanding exposure</span><strong>{{ s.outstandingExposure | currency:'MYR':'symbol':'1.0-0' }}</strong><small>Open claims · estimated loss</small></article>
+          <article class="metric"><span>Approved settlement</span><strong>{{ s.approvedSettlement | currency:'MYR':'symbol':'1.0-0' }}</strong><small>{{ s.approved }} approved claims</small></article>
+        </section>
+        <section class="status-strip">
+          <div><span class="dot submitted"></span>Submitted <strong>{{ s.submitted }}</strong></div>
+          <div><span class="dot assigned"></span>Assigned <strong>{{ s.assigned }}</strong></div>
+          <div><span class="dot assessing"></span>Assessment <strong>{{ s.underAssessment }}</strong></div>
+          <div><span class="dot waiting"></span>Awaiting info <strong>{{ s.awaitingInformation }}</strong></div>
+          <div><span class="dot approved"></span>Approved <strong>{{ s.approved }}</strong></div>
+          <div><span class="dot rejected"></span>Rejected <strong>{{ s.rejected }}</strong></div>
+        </section>
+      } @else if (!isStaff()) {
+        <section class="claimant-summary">
+          <div><span class="large-number">{{ claims().length }}</span><span class="muted">Total claims</span></div>
+          <div><span class="large-number">{{ pendingCount() }}</span><span class="muted">In progress</span></div>
+          <div><span class="large-number">{{ approvedCount() }}</span><span class="muted">Approved</span></div>
+        </section>
+      }
+
+      <section class="panel list-panel">
+        <div class="panel-heading">
+          <div><h2>{{ isStaff() ? 'Incoming claims' : 'Claim history' }}</h2><p class="muted">{{ isStaff() ? 'Select a claim to review its details and take action.' : 'Select a claim to view its status and activity.' }}</p></div>
+          @if (isStaff()) {
+            <select class="filter-select" [value]="filter()" (change)="onFilterChange($event)">
+              <option value="">All statuses</option>
+              <option value="Submitted">Submitted</option>
+              <option value="Assigned">Assigned</option>
+              <option value="UnderAssessment">Under assessment</option>
+              <option value="AwaitingInformation">Awaiting information</option>
+              <option value="Approved">Approved</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          }
+        </div>
+
+        @if (loading()) {
+          <div class="empty-state">Loading claims…</div>
+        } @else if (claims().length === 0) {
+          <div class="empty-state"><div class="empty-icon">▤</div><strong>No claims found</strong><span class="muted">{{ isStaff() ? 'There are no claims matching this filter.' : 'Submit your first claim to get started.' }}</span></div>
+        } @else {
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Claim</th><th>Type / Policy</th><th>{{ isStaff() ? 'Claimant' : 'Submitted' }}</th><th>Status</th><th class="align-right">Estimated loss</th><th></th></tr></thead>
+              <tbody>
+                @for (claim of claims(); track claim.id) {
+                  <tr>
+                    <td><strong class="claim-number">{{ claim.claimNumber }}</strong><small>{{ claim.market }}</small></td>
+                    <td><span>{{ claim.claimType }}</span><small>{{ claim.policyNumber }}</small></td>
+                    <td><span>{{ isStaff() ? claim.claimantName : (claim.submittedAtUtc | date:'dd MMM yyyy') }}</span><small>{{ isStaff() ? (claim.assignedToName || 'Unassigned') : 'Submitted' }}</small></td>
+                    <td><span class="status" [class]="'status ' + statusClass(claim.status)">{{ claim.status === 'UnderAssessment' ? 'Under assessment' : (claim.status === 'AwaitingInformation' ? 'Awaiting information' : claim.status) }}</span></td>
+                    <td class="align-right amount">{{ claim.estimatedLoss | currency:'MYR':'symbol':'1.0-0' }}</td>
+                    <td class="align-right"><button class="link-button" (click)="openClaim(claim.id)">View details →</button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      @if (isStaff() && summary()?.officerWorkload?.length) {
+        <section class="panel workload-panel">
+          <div class="panel-heading"><div><h2>Team workload</h2><p class="muted">Active claims currently assigned to each officer.</p></div></div>
+          <div class="workload-list">
+            @for (officer of summary()!.officerWorkload; track officer.officerId) {
+              <div class="workload-row"><span>{{ officer.officerName }}</span><div class="workload-bar"><i [style.width.%]="workloadWidth(officer.activeClaims)"></i></div><strong>{{ officer.activeClaims }}</strong></div>
+            }
+          </div>
+        </section>
+      }
+    </main>
+  </div>
+}
+
+@if (showClaimForm()) {
+  <div class="modal-backdrop" (click)="showClaimForm.set(false)">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="new-claim-title" (click)="$event.stopPropagation()">
+      <div class="modal-heading"><div><p class="eyebrow">NEW SUBMISSION</p><h2 id="new-claim-title">Report an incident</h2></div><button class="icon-button" (click)="showClaimForm.set(false)" aria-label="Close">×</button></div>
+      <form [formGroup]="claimForm" (ngSubmit)="submitClaim()" class="form-stack">
+        <div class="form-grid">
+          <label>Claim type<select formControlName="claimType"><option value="Motor">Motor</option><option value="Property">Property</option></select></label>
+          <label>Market<select formControlName="market"><option>Malaysia</option><option>Singapore</option><option>Hong Kong</option><option>Thailand</option><option>Indonesia</option><option>Vietnam</option></select></label>
+        </div>
+        <label>Policy number<input formControlName="policyNumber" placeholder="e.g. MTR-123456"></label>
+        <div class="form-grid">
+          <label>Incident date<input type="date" formControlName="incidentDate"></label>
+          <label>Estimated loss (MYR)<input type="number" min="0.01" step="0.01" formControlName="estimatedLoss"></label>
+        </div>
+        <label>Incident location<input formControlName="incidentLocation" placeholder="City, state"></label>
+        <label>What happened?<textarea rows="4" formControlName="description" placeholder="Describe the incident and any known damage…"></textarea></label>
+        <div class="modal-actions"><button type="button" class="button outline" (click)="showClaimForm.set(false)">Cancel</button><button type="submit" class="button primary" [disabled]="busy()">{{ busy() ? 'Submitting…' : 'Submit claim' }}</button></div>
+      </form>
+    </section>
+  </div>
+}
+
+@if (selectedClaim(); as claim) {
+  <div class="modal-backdrop" (click)="closeDetail()">
+    <section class="modal detail-modal" role="dialog" aria-modal="true" aria-labelledby="claim-detail-title" (click)="$event.stopPropagation()">
+      <div class="modal-heading"><div><p class="eyebrow">CLAIM DETAILS</p><h2 id="claim-detail-title">{{ claim.claimNumber }}</h2><span class="status" [class]="'status ' + statusClass(claim.status)">{{ claim.status === 'UnderAssessment' ? 'Under assessment' : (claim.status === 'AwaitingInformation' ? 'Awaiting information' : claim.status) }}</span></div><button class="icon-button" (click)="closeDetail()" aria-label="Close">×</button></div>
+      <div class="detail-grid">
+        <div><span class="detail-label">Claim type</span><strong>{{ claim.claimType }}</strong></div>
+        <div><span class="detail-label">Policy number</span><strong>{{ claim.policyNumber }}</strong></div>
+        <div><span class="detail-label">Estimated loss</span><strong>{{ claim.estimatedLoss | currency:'MYR':'symbol':'1.2-2' }}</strong></div>
+        <div><span class="detail-label">Settlement</span><strong>{{ claim.settlementAmount === null ? '—' : (claim.settlementAmount | currency:'MYR':'symbol':'1.2-2') }}</strong></div>
+        <div><span class="detail-label">Incident date</span><strong>{{ claim.incidentDateUtc | date:'dd MMM yyyy' }}</strong></div>
+        <div><span class="detail-label">Location</span><strong>{{ claim.incidentLocation }}</strong></div>
+        <div><span class="detail-label">Claimant</span><strong>{{ claim.claimantName }}</strong><small>{{ claim.claimantEmail }}</small></div>
+        <div><span class="detail-label">Assigned officer</span><strong>{{ claim.assignedToName || 'Unassigned' }}</strong></div>
+      </div>
+      <div class="detail-section"><h3>Incident description</h3><p>{{ claim.description }}</p></div>
+
+      @if (claim.informationRequests.length) {
+        <div class="detail-section"><h3>Additional information</h3>
+          @for (request of claim.informationRequests; track request.id) {
+            <div class="info-card"><strong>Requested by {{ request.requestedBy }}</strong><p>{{ request.requestText }}</p><small>{{ request.requestedAtUtc | date:'dd MMM yyyy, h:mm a' }}</small>
+              @if (request.responseText) { <div class="response"><strong>Claimant response</strong><p>{{ request.responseText }}</p></div> }
+            </div>
+          }
+        </div>
+      }
+
+      @if (claim.assessments.length) {
+        <div class="detail-section"><h3>Assessment decisions</h3>
+          @for (assessment of claim.assessments; track assessment.createdAtUtc) {
+            <div class="info-card"><strong>{{ assessment.decision }} · {{ assessment.settlementAmount | currency:'MYR':'symbol':'1.2-2' }}</strong><p>{{ assessment.notes }}</p><small>By {{ assessment.assessedBy }} · {{ assessment.createdAtUtc | date:'dd MMM yyyy' }}</small></div>
+          }
+        </div>
+      }
+
+      @if (isStaff() && !['Approved','Rejected'].includes(claim.status)) {
+        <div class="action-toolbar">
+          @if (!claim.assignedToName && user()?.role === 'ClaimsOfficer') { <button class="button outline" (click)="assignToMe()" [disabled]="busy()">Assign to me</button> }
+          @if (!claim.assignedToName && user()?.role === 'Manager') { <button class="button outline" (click)="startAction('assign')">Assign to officer</button> }
+          @if (claim.status !== 'AwaitingInformation') { <button class="button outline" (click)="startAction('request')">Request information</button> }
+          <button class="button primary" (click)="startAction('decision')">Make decision</button>
+        </div>
+      } @else if (!isStaff() && claim.status === 'AwaitingInformation') {
+        <div class="action-toolbar"><button class="button primary" (click)="startAction('respond')">Provide information</button></div>
+      }
+
+      @if (actionMode(); as mode) {
+        <form [formGroup]="actionForm" (ngSubmit)="submitAction()" class="action-form">
+          @if (mode === 'assign') {
+            <h3>Assign claim to officer</h3><label>Claims officer<select formControlName="assignedToUserId"><option value="">Select an officer</option>@for (officer of officers(); track officer.id) { <option [value]="officer.id">{{ officer.fullName }}</option> }</select></label>
+          } @else if (mode === 'request') {
+            <h3>Request additional information</h3><label>What information is required?<textarea rows="3" formControlName="requestText"></textarea></label>
+          } @else if (mode === 'respond') {
+            <h3>Provide requested information</h3><label>Your response<textarea rows="3" formControlName="responseText"></textarea></label>
+          } @else {
+            <h3>Record claim decision</h3>
+            <div class="form-grid"><label>Decision<select formControlName="decision"><option value="Approved">Approve</option><option value="Rejected">Reject</option></select></label><label>Settlement amount (MYR)<input type="number" min="0" step="0.01" formControlName="settlementAmount"></label></div>
+            <label>Assessment notes<textarea rows="3" formControlName="notes" placeholder="Record the reason for this decision…"></textarea></label>
+          }
+          <div class="modal-actions"><button type="button" class="button outline" (click)="actionMode.set(null)">Cancel</button><button class="button primary" type="submit" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Confirm' }}</button></div>
+        </form>
+      }
+
+      <div class="detail-section timeline-section"><h3>Claim activity</h3>
+        @for (item of claim.history; track item.changedAtUtc) {
+          <div class="timeline-item"><span class="timeline-dot"></span><div><strong>{{ item.toStatus === 'UnderAssessment' ? 'Under assessment' : item.toStatus }}</strong><p>{{ item.notes }}</p><small>{{ item.changedBy }} · {{ item.changedAtUtc | date:'dd MMM yyyy, h:mm a' }}</small></div></div>
+        }
+      </div>
+    </section>
+  </div>
+}
